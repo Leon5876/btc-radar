@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BTC 雷达">
+<meta name="theme-color" content="#101418">
+<title>BTC 底部雷达</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 冷静的交易台晨报，结论先行，数字说话
+   IDEA: 随身的风险雷达卡，像交易员桌上那张每小时更新的简报
+   PICTURE: 30 日 K 线叠加关键价位线，以及 Polymarket 概率阶梯
+   COLOUR and TYPE: 白底墨色（夜间深墨底），暖黄只托住核心判断；Manrope 数字 + 苹方
+   LAYOUT: 单列、手机优先，底部固定刷新栏在拇指可达处 */
+:root{color-scheme:light dark;--bg:#fff;--ink:#101418;--mute:#5b6573;--line:#e4e7eb;--card:#f4f5f7;--hi:#ffd84a;--hiInk:#101418;--dn:#c8371e;--up:#0f8a5f;--bar:#101418;--barbg:rgba(255,255,255,.92)}
+@media (prefers-color-scheme:dark){:root{--bg:#101418;--ink:#eef0f2;--mute:#9aa4b0;--line:#262c34;--card:#171c23;--dn:#ff6b52;--up:#3fcf8e;--bar:#eef0f2;--barbg:rgba(16,20,24,.92)}}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,-apple-system,"PingFang SC","Hiragino Sans GB",sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+.wrap{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 18px) max(16px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 96px) max(16px,env(safe-area-inset-left))}
+h2{font-size:16px;font-weight:700;margin:0 0 12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h2 small{font-size:13px;font-weight:500;color:var(--mute)}
+p{margin:0}
+.brand{font-size:13px;color:var(--mute);display:flex;justify-content:space-between}
+.px{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:2px}
+#px{font-size:clamp(38px,11vw,48px);font-weight:800;line-height:1.05;letter-spacing:-.5px}
+.chg{font-size:16px;font-weight:700}
+.dn{color:var(--dn)}.upc{color:var(--up)}
+.sub{font-size:13px;color:var(--mute);margin-top:2px}
+.lead{margin:18px -16px 0;padding:18px 16px;background:var(--hi);color:var(--hiInk)}
+.hl{font-size:24px;font-weight:800;line-height:1.2;text-wrap:balance}
+.hs{font-size:14px;margin-top:8px;line-height:1.5}
+.sec{padding:22px 0;border-bottom:1px solid var(--line)}
+.sigl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sigl li{display:grid;grid-template-columns:28px 1fr auto;gap:2px 10px;align-items:center;padding:10px 12px;background:var(--card);border-radius:10px}
+.sigl .ic{grid-row:span 2;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;border:2px solid var(--line);color:var(--mute)}
+.sigl .ok .ic{background:var(--up);border-color:var(--up);color:#fff}
+.sigl b{font-size:15px}
+.sigl .v{font-size:13px;font-weight:700;text-align:right;white-space:nowrap}
+.sigl .d{font-size:13px;color:var(--mute);grid-column:2/4}
+.fig{position:relative;height:260px;margin:0 -4px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.cu{fill:var(--up);stroke:var(--up)}.cd{fill:var(--dn);stroke:var(--dn)}
+.lv{stroke:var(--mute);stroke-dasharray:3 4;stroke-width:1;opacity:.7}
+.lt,.dt{font-size:11px;fill:var(--mute)}
+.ptag{fill:var(--hi)}.ptxt{font-size:11px;font-weight:800;fill:var(--hiInk)}
+.sel{stroke:var(--ink);stroke-width:1;opacity:.35}
+.tip{font-size:13px;color:var(--mute);margin-top:8px;min-height:20px}
+.lvls{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:0}
+.lvls li{display:grid;grid-template-columns:5.6em 1fr auto;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;align-items:baseline}
+.lvls li b{font-size:15px}
+.lvls .now{background:var(--card);margin:0 -16px;padding:8px 16px;border-top:0}
+.card{background:var(--card);border-radius:12px;padding:14px 12px;margin-bottom:12px}
+.ch{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute);margin-bottom:10px;flex-wrap:wrap}
+.ch b{color:var(--ink);font-size:15px}
+.lr{display:grid;grid-template-columns:6.6em 1fr 4em;gap:2px 8px;align-items:center;padding:6px 0}
+.lk{font-size:14px;font-weight:700;white-space:nowrap}
+.lb{height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.lb i{display:block;height:100%;background:var(--bar);border-radius:5px}
+.lr.u .lb i{background:var(--up)}
+.lp{font-size:15px;font-weight:800;text-align:right;white-space:nowrap}
+.lm{grid-column:1/4;font-size:12px;color:var(--mute)}
+.lr.hit{opacity:.55}.lr.hit .lb i{background:var(--mute)}
+.gl{font-size:12px;color:var(--mute);margin:8px 0 2px}
+.med{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.med:first-child{border-top:0}
+.med b{font-size:18px;font-weight:800;text-align:right;white-space:nowrap}
+.med span{display:block;font-size:13px;color:var(--mute);text-align:right}
+.med div:first-child span{text-align:left}
+.med b{display:block}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.kpi{background:var(--card);border-radius:10px;padding:10px 12px}
+.kpi span{display:block;font-size:12px;color:var(--mute)}
+.kpi b{display:block;font-size:22px;font-weight:800;line-height:1.25;white-space:nowrap}
+.kpi i{display:block;font-style:normal;font-size:12px;color:var(--mute)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-size:12px;font-weight:500;color:var(--mute);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
+td{padding:8px 4px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+.miss{font-size:13px;color:var(--dn);margin-top:6px}
+.foot{font-size:12px;color:var(--mute);padding:20px 0 0;line-height:1.6}
+.foot p+p{margin-top:6px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--barbg);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;align-items:center;gap:12px;z-index:5}
+.st{flex:1;font-size:13px;line-height:1.35;color:var(--mute)}
+.st b{display:block;color:var(--ink);font-size:14px}
+#rf{flex:none;min-width:112px;height:48px;border:0;border-radius:24px;background:var(--ink);color:var(--bg);font:700 16px Manrope,-apple-system,"PingFang SC",sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+#rf:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+#rf[disabled]{opacity:.6}
+#rf svg{width:18px;height:18px}
+#rf[disabled] svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#rf[disabled] svg{animation:none}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div class="brand"><span>BTC 底部雷达</span><span id="clock"></span></div>
+    <div class="px"><span id="px">—</span><span id="chg" class="chg"></span></div>
+    <p class="sub">Deribit BTC 指数 · 涨跌对比昨日 UTC 收盘</p>
+  </header>
+
+  <section class="lead" id="lead">
+    <p class="hl" id="hl">正在加载行情…</p>
+    <p class="hs" id="hs">首次打开需要几秒钟。</p>
+  </section>
+
+  <section class="sec" id="signals">
+    <h2>见底信号 <small id="sigN"></small></h2>
+    <ul class="sigl" id="sigL"></ul>
+  </section>
+
+  <section class="sec" id="trend">
+    <h2>近 30 日走势与关键价位 <small>Coinbase 现货日线 · UTC</small></h2>
+    <div class="fig" id="chart"><svg role="img" aria-label="BTC 近 30 日 K 线"></svg></div>
+    <p class="tip" id="cinfo">点按 K 线查看当日数据</p>
+    <ul class="lvls" id="lvls"></ul>
+  </section>
+
+  <section class="sec" id="poly">
+    <h2>Polymarket 触价概率 <small>是 = 期间内碰到该价</small></h2>
+    <div id="pmBody"></div>
+  </section>
+
+  <section class="sec" id="median">
+    <h2>每日中午收盘 · 市场中位数 <small>美东 12:00</small></h2>
+    <div id="medBody"></div>
+  </section>
+
+  <section class="sec" id="deriv">
+    <h2>Deribit 衍生品</h2>
+    <div class="kpis" id="kpis"></div>
+    <div class="scroll"><table id="ivT"><thead><tr><th>到期</th><th>天数</th><th>平值 IV</th><th>偏斜</th><th>看跌/看涨</th></tr></thead><tbody></tbody></table></div>
+    <p class="tip">偏斜 = 低约 15% 看跌期权 IV − 高约 15% 看涨期权 IV，越高说明买跌保护越贵。</p>
+    <p class="tip" id="puts"></p>
+  </section>
+
+  <footer class="foot">
+    <p>数据直接取自 Deribit 公开 API、Polymarket Gamma API 和 Coinbase 日线，每次刷新都在你的手机上实时请求。Polymarket 价格合约以 Binance BTC/USDT 1 分钟 K 线判定。</p>
+    <p>打开页面时立即更新，之后每小时自动更新一次。iOS 会在后台暂停网页，回到页面时如果数据已超过 1 小时会马上补更新。</p>
+    <p>见底信号阈值和关键价位是 2026-12-03 分析时设定的，写在代码顶部，可自行修改。仅供参考，不构成投资建议。</p>
+  </footer>
+</main>
+
+<div class="bar">
+  <div class="st"><b id="upd">尚未更新</b><span id="nxt"></span></div>
+  <button id="rf" type="button" aria-label="刷新数据"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg><span>刷新</span></button>
+</div>
+
+<script>
+{
+const DER='https://www.deribit.com/api/v2/public/';
+const GAMMA='https://gamma-api.polymarket.com/events?closed=false&limit=100&tag_slug=bitcoin&order=volume24hr&ascending=false';
+const HOUR=3600e3, KEY='btc-radar-v1';
+// 关键价位与见底信号阈值（2026-12-03 设定，可改）
+const LEVELS=[[64500,'11/23 反弹高点'],[62000,'下跌结构确认线'],[55000,'11 月低点'],[50000,'整数关口 · 期权持仓'],[48000,'长期看跌期权集中'],[45000,'偏悲观情景'],[40000,'尾部'],[35000,'尾部 · 2x 多仓危险区']];
+const TH={dvol:65,drop:-0.08,funding:-0.10,skew:5,pm45:0.10,reclaim:62000};
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MON={JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11};
+const $=s=>document.querySelector(s);
+let state=null,busy=false,geo=null;
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(v);return isFinite(n)?n:null};
+const fmt=(n,d=0)=>n==null||!isFinite(n)?'—':n.toLocaleString('en-US',{maximumFractionDigits:d,minimumFractionDigits:d});
+const pct=(x,d=1)=>x==null||!isFinite(x)?'—':(x*100).toFixed(d)+'%';
+const sp=(x,d=1)=>x==null||!isFinite(x)?'—':(x>0?'+':'')+(x*100).toFixed(d)+'%';
+const usd=n=>n==null?'—':'$'+(n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':Math.round(n));
+const cents=x=>x==null?'—':(+(x*100).toFixed(1))+'¢';
+const hm=t=>new Date(t).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
+const md=t=>{const d=new Date(t);return (d.getUTCMonth()+1)+'/'+d.getUTCDate()};
+const mdET=t=>new Date(t).toLocaleDateString('zh-CN',{timeZone:'America/New_York',month:'numeric',day:'numeric'});
+const ago=t=>{const m=Math.round((Date.now()-t)/60e3);return m<1?'刚刚':m<60?m+' 分钟前':Math.floor(m/60)+' 小时前'};
+const expTs=s=>Date.UTC(2000+ +s.slice(-2),MON[s.slice(-5,-2)],+s.slice(0,-5),8);
+const cnDate=s=>{const r=String(s).match(/([A-Z][a-z]+) (\d+)/);return r&&MONTHS.includes(r[1])?(MONTHS.indexOf(r[1])+1)+' 月 '+r[2]+' 日':s};
+
+async function j(url){const ac=new AbortController();const t=setTimeout(()=>ac.abort(),20000);
+  try{const r=await fetch(url,{cache:'no-store',signal:ac.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}
+  catch(e){throw new Error(e.name==='AbortError'?'超时':e.message)}finally{clearTimeout(t)}}
+async function der(m,q){const x=await j(DER+m+'?'+new URLSearchParams(q));if(!x||x.result==null)throw new Error(x&&x.error?x.error.message:'空结果');return x.result}
+
+async function fetchAll(){
+  const now=Date.now();
+  const tasks={
+    index:der('get_index_price',{index_name:'btc_usd'}),
+    candles:j('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=86400'),
+    funding:der('get_funding_rate_history',{instrument_name:'BTC-PERPETUAL',start_timestamp:now-14*864e5,end_timestamp:now}),
+    dvol:der('get_volatility_index_data',{currency:'BTC',start_timestamp:now-7*864e5,end_timestamp:now,resolution:'3600'}),
+    opts:der('get_book_summary_by_currency',{currency:'BTC',kind:'option'}),
+    futs:der('get_book_summary_by_currency',{currency:'BTC',kind:'future'}),
+    pm:j(GAMMA)
+  };
+  const keys=Object.keys(tasks),res=await Promise.allSettled(Object.values(tasks));
+  const raw={at:now,err:{}};
+  res.forEach((r,i)=>{if(r.status==='fulfilled')raw[keys[i]]=r.value;else raw.err[keys[i]]=String(r.reason&&r.reason.message||r.reason)});
+  return raw;
+}
+
+function ladder(e,plain){
+  const map={};
+  for(const mk of e.markets||[]){
+    const t=(mk.groupItemTitle||'').trim();
+    const dir=plain?'above':t.includes('↓')?'down':t.includes('↑')?'up':null;
+    const k=num(t.replace(/[^0-9.]/g,''));if(!dir||!k)continue;
+    let p=null;try{p=num(JSON.parse(mk.outcomePrices)[0])}catch(_){}
+    if(p==null)continue;
+    const hit=!plain&&((!!mk.closed&&p>0.98)||p>=0.995);
+    if(mk.closed&&!hit)continue;
+    const row={dir,k,p:hit?1:p,hit,bid:num(mk.bestBid),ask:num(mk.bestAsk),v24:num(mk.volume24hr)};
+    if(!map[dir+k]||hit)map[dir+k]=row;
+  }
+  return Object.values(map);
+}
+// pts 按"概率从高到低"的方向排序，返回概率 = 50% 的价位
+function cross(pts){for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(a.p>=0.5&&b.p<0.5)return a.k+(b.k-a.k)*(a.p-0.5)/(a.p-b.p)}return null}
+
+function build(raw){
+  const m={at:raw.at,err:raw.err};
+  if(raw.index)m.price=raw.index.index_price;
+  const c=raw.candles;
+  if(Array.isArray(c)&&c.length>3){
+    const cs=c.map(r=>({t:r[0]*1000,l:r[1],h:r[2],o:r[3],c:r[4]})).sort((a,b)=>a.t-b.t).slice(-46);
+    m.candles=cs.slice(-30);
+    const done=cs.slice(0,-1);
+    if(m.price==null)m.price=cs[cs.length-1].c;
+    m.prevClose=done[done.length-1].c;m.chg=m.price/m.prevClose-1;
+    const rets=[];for(let i=1;i<done.length;i++)rets.push(done[i].c/done[i-1].c);
+    const rv=n=>{const r=rets.slice(-n).map(Math.log);const mu=r.reduce((a,b)=>a+b,0)/r.length;return Math.sqrt(r.reduce((a,b)=>a+(b-mu)**2,0)/(r.length-1)*365)};
+    m.rv7=rv(7);m.rv30=rv(30);m.maxDrop=Math.min(...rets.slice(-7))-1;m.low45=Math.min(...cs.map(k=>k.l));
+  }
+  if(raw.funding&&raw.funding.length){
+    const f=raw.funding.slice().sort((a,b)=>a.timestamp-b.timestamp).map(x=>x.interest_8h);
+    const av=a=>a.reduce((s,v)=>s+v,0)/a.length*3*365;m.f3=av(f.slice(-72));m.f14=av(f);
+  }
+  if(raw.dvol&&raw.dvol.data&&raw.dvol.data.length){const d=raw.dvol.data;m.dvol=d[d.length-1][4];m.dvolHi=Math.max(...d.map(r=>r[2]))}
+  if(raw.opts){
+    const g={};for(const x of raw.opts){const p=x.instrument_name.split('-');if(p.length===4)(g[p[1]]=g[p[1]]||[]).push({k:+p[2],t:p[3],x})}
+    const rows=[],puts=[];let tp=0,tc=0;
+    const near=(o,v)=>{let b=null;for(const k in o)if(b==null||Math.abs(k-v)<Math.abs(b-v))b=+k;return b};
+    for(const e in g){
+      const dte=(expTs(e)-Date.now())/864e5,C={},P={};let op=0,oc=0;
+      for(const o of g[e]){if(o.t==='C'){C[o.k]=o.x;oc+=o.x.open_interest}else{P[o.k]=o.x;op+=o.x.open_interest;puts.push({e,k:o.k,oi:o.x.open_interest})}}
+      tp+=op;tc+=oc;if(!(dte>=5))continue;
+      const und=g[e][0].x.underlying_price,ka=near(C,und),kp=near(P,und*0.85),kc=near(C,und*1.15);
+      if(ka==null||kp==null||kc==null)continue;
+      rows.push({e,dte,atm:C[ka].mark_iv,skew:P[kp].mark_iv-C[kc].mark_iv,pc:oc?op/oc:null});
+    }
+    const pick=[];for(const tg of [7,21,56,112,300]){let b=null;for(const r of rows)if(!pick.includes(r)&&(b==null||Math.abs(r.dte-tg)<Math.abs(b.dte-tg)))b=r;if(b)pick.push(b)}
+    m.iv=pick.sort((a,b)=>a.dte-b.dte);m.pcAll=tc?tp/tc:null;
+    let s=null;for(const r of rows)if(s==null||Math.abs(r.dte-21)<Math.abs(s.dte-21))s=r;m.skew21=s;
+    m.topPuts=puts.sort((a,b)=>b.oi-a.oi).slice(0,5);
+  }
+  if(raw.futs&&m.price){
+    const fs=raw.futs.filter(f=>!/PERPETUAL/.test(f.instrument_name)).map(f=>{const e=f.instrument_name.split('-')[1],dte=(expTs(e)-Date.now())/864e5;return{e,dte,ann:(f.mark_price/m.price-1)*365/dte}}).filter(f=>f.dte>=30).sort((a,b)=>a.dte-b.dte);
+    m.basis=fs.length?[fs.find(f=>f.dte>=60)||fs[0],fs[fs.length-1]].filter((v,i,a)=>a.indexOf(v)===i):[];
+  }
+  if(Array.isArray(raw.pm)){
+    const now=Date.now();let month=null,week=null,year=null;const above=[];
+    const earlier=(a,b)=>!a||Date.parse(b.endDate)<Date.parse(a.endDate);
+    for(const e of raw.pm){
+      const t=(e.title||'').trim(),end=Date.parse(e.endDate);if(!(end>now))continue;let r;
+      if(/^What price will Bitcoin hit in \d{4}\?$/.test(t)){if(earlier(year,e))year=e}
+      else if((r=t.match(/^What price will Bitcoin hit in ([A-Z][a-z]+)\?$/))&&MONTHS.includes(r[1])){if(earlier(month,e))month=e}
+      else if(/^What price will Bitcoin hit [A-Z][a-z]+ \d+ ?-/.test(t)){if(earlier(week,e))week=e}
+      else if(/^Bitcoin above ___ on [A-Z][a-z]+ \d+\?$/.test(t))above.push(e);
+    }
+    const ev=(e,lab)=>e&&{lab,end:Date.parse(e.endDate),vol:num(e.volume),v24:num(e.volume24hr),rows:ladder(e)};
+    m.pm={
+      month:month&&ev(month,(MONTHS.indexOf(month.title.match(/in ([A-Z][a-z]+)\?/)[1])+1)+' 月内'),
+      week:week&&ev(week,'本周'),
+      year:year&&ev(year,year.title.match(/\d{4}/)[0]+' 年内'),
+      above:above.sort((a,b)=>Date.parse(a.endDate)-Date.parse(b.endDate)).slice(0,4).map(e=>{
+        const pts=ladder(e,true).sort((a,b)=>a.k-b.k);
+        return{d:cnDate(e.title),med:cross(pts),lo:pts[0],hi:pts[pts.length-1],v24:num(e.volume24hr)}})
+    };
+  }
+  return m;
+}
+
+function signals(m){
+  const y45=m.pm&&m.pm.year&&m.pm.year.rows.find(r=>r.dir==='down'&&r.k===45000);
+  return [
+    {t:'恐慌放量',d:'DVOL ≥ '+TH.dvol+'，或单日收盘跌 ≥ 8%',v:'DVOL '+fmt(m.dvol,1)+' · 7 日最大跌 '+sp(m.maxDrop),ok:m.dvol==null?null:(m.dvol>=TH.dvol||m.maxDrop<=TH.drop)},
+    {t:'资金费深度为负',d:'永续 3 日年化 ≤ −10%',v:sp(m.f3,2),ok:m.f3==null?null:m.f3<=TH.funding},
+    {t:'短期偏斜回落',d:'约 3 周到期偏斜 ≤ +'+TH.skew,v:m.skew21?(m.skew21.skew>=0?'+':'')+m.skew21.skew.toFixed(1):'—',ok:m.skew21?m.skew21.skew<=TH.skew:null},
+    {t:'跌破 45k 概率回落',d:'Polymarket 年内概率 < 10%',v:y45?(y45.hit?'已触及':pct(y45.p)):'—',ok:y45?(!y45.hit&&y45.p<TH.pm45):null},
+    {t:'站回结构线',d:'日线收盘 > '+fmt(TH.reclaim),v:'昨收 '+fmt(m.prevClose),ok:m.prevClose==null?null:m.prevClose>TH.reclaim}
+  ];
+}
+
+const missing=(m,keys,label)=>{const e=keys.filter(k=>m.err&&m.err[k]);return e.length?'<p class="miss">缺数据（'+esc(label)+'）：'+esc(e.map(k=>m.err[k]).join('；'))+'</p>':''};
+
+function rowsHTML(rows,dir,lo,hi){
+  let r=rows.filter(x=>x.dir===dir&&x.k>=lo&&x.k<=hi).sort((a,b)=>dir==='down'?b.k-a.k:a.k-b.k);
+  const lastHit=r.filter(x=>x.hit).pop();r=r.filter(x=>!x.hit||x===lastHit);
+  return r.map(x=>'<div class="lr'+(x.hit?' hit':'')+(dir==='up'?' u':'')+'"><div class="lk">'+(dir==='down'?'跌破 ':'涨到 ')+fmt(x.k)+'</div><div class="lb"><i style="width:'+(x.p*100).toFixed(1)+'%"></i></div><div class="lp">'+(x.hit?'已触及':pct(x.p))+'</div>'+(x.hit?'':'<div class="lm">买 '+cents(x.bid)+' / 卖 '+cents(x.ask)+' · 24h 成交 '+usd(x.v24)+'</div>')+'</div>').join('');
+}
+
+function render(){
+  const m=state;if(!m)return;
+  const p=m.price;
+  $('#px').textContent=fmt(p);
+  const chg=$('#chg');chg.textContent=m.chg==null?'':sp(m.chg,2);chg.className='chg '+(m.chg<0?'dn':'upc');
+  // 核心判断
+  const src=m.pm&&(m.pm.month||m.pm.year);
+  if(src){
+    const down=src.rows.filter(r=>r.dir==='down').sort((a,b)=>b.k-a.k),med=cross(down),open=down.filter(r=>!r.hit).slice(0,3);
+    $('#hl').textContent=med!=null?'市场预期 '+src.lab+'最低约 '+fmt(Math.round(med/100)*100):open.length?'市场认为'+src.lab+'大概率守住 '+fmt(open[0].k):'市场暂无'+src.lab+'下跌定价';
+    $('#hs').textContent=open.map(r=>'跌破 '+fmt(r.k/1000,r.k%1000?1:0)+'k：'+pct(r.p)).join(' · ')+(open.length?'（Polymarket，截至美东 '+mdET(src.end-1)+'）':'');
+  }else{$('#hl').textContent='Polymarket 数据暂缺';$('#hs').textContent=m.err.pm||''}
+  // 信号
+  const sg=signals(m),n=sg.filter(s=>s.ok).length;
+  $('#sigN').textContent='已满足 '+n+' / '+sg.length;
+  $('#sigL').innerHTML=sg.map(s=>'<li class="'+(s.ok?'ok':'')+'"><span class="ic">'+(s.ok?'✓':s.ok===false?'':'?')+'</span><b>'+esc(s.t)+'</b><span class="v">'+esc(s.v)+'</span><span class="d">'+esc(s.d)+'</span></li>').join('')+missing(m,['dvol','funding','opts','candles'],'信号');
+  // 关键价位
+  if(p){
+    const L=LEVELS.map(([k,t])=>({k,t})).concat([{k:p,t:'现价',now:true}]).sort((a,b)=>b.k-a.k);
+    $('#lvls').innerHTML=L.map(l=>'<li class="'+(l.now?'now':'')+'"><b>'+fmt(l.k)+'</b><span>'+esc(l.t)+'</span><span class="'+(l.k<p?'dn':'upc')+'">'+(l.now?'':sp(l.k/p-1))+'</span></li>').join('');
+  }
+  // Polymarket
+  const pm=m.pm;let h='';
+  if(pm){
+    const card=(ev,lo,hi,showUp)=>{if(!ev)return'';const dn=rowsHTML(ev.rows,'down',p*lo,p*1.12),up=showUp?rowsHTML(ev.rows,'up',p*0.9,p*hi):'';
+      return'<div class="card"><div class="ch"><b>'+esc(ev.lab)+'</b><span>截至美东 '+mdET(ev.end-1)+' · 总成交 '+usd(ev.vol)+' · 24h '+usd(ev.v24)+'</span></div>'+(dn?'<p class="gl">向下</p>'+dn:'')+(up?'<p class="gl">向上</p>'+up:'')+'</div>'};
+    h=card(pm.month,0.6,1.4,true)+card(pm.week,0.7,1.25,true)+card(pm.year,0.4,1.9,true);
+    $('#medBody').innerHTML=pm.above.length?pm.above.map(a=>'<div class="med"><div>'+esc(a.d)+'<span>24h 成交 '+usd(a.v24)+'</span></div><div><b>'+(a.med!=null?'≈ '+fmt(Math.round(a.med/100)*100):a.lo&&a.lo.p<0.5?'< '+fmt(a.lo.k):a.hi?'> '+fmt(a.hi.k):'—')+'</b><span>'+(a.med!=null&&p?'较现价 '+sp(a.med/p-1):'')+'</span></div></div>').join(''):'<p class="tip">暂无每日价格合约</p>';
+  }else $('#medBody').innerHTML='';
+  $('#pmBody').innerHTML=(h||'')+missing(m,['pm'],'Polymarket');
+  $('#medBody').insertAdjacentHTML('beforeend',missing(m,['pm'],'Polymarket'));
+  // Deribit
+  const b=m.basis||[];
+  const k=[
+    ['DVOL 隐含波动指数',fmt(m.dvol,1),'7 日最高 '+fmt(m.dvolHi,1)],
+    ['永续资金费 · 3 日年化',sp(m.f3,2),'14 日 '+sp(m.f14,2)],
+    ['期货年化基差 · '+(b[0]?b[0].e:'—'),b[0]?sp(b[0].ann):'—',b[1]?b[1].e+' '+sp(b[1].ann):''],
+    ['已实现波动 · 7 日',m.rv7==null?'—':(m.rv7*100).toFixed(1)+'%','30 日 '+(m.rv30==null?'—':(m.rv30*100).toFixed(1)+'%')],
+    ['期权看跌/看涨持仓',m.pcAll==null?'—':m.pcAll.toFixed(2),'全部到期合计'],
+    ['近 45 日最低',fmt(m.low45),'Coinbase 现货，含插针']
+  ];
+  $('#kpis').innerHTML=k.map(x=>'<div class="kpi"><span>'+esc(x[0])+'</span><b>'+esc(x[1])+'</b><i>'+esc(x[2])+'</i></div>').join('');
+  $('#ivT tbody').innerHTML=(m.iv||[]).map(r=>'<tr><td>'+esc(r.e)+'</td><td>'+Math.round(r.dte)+'</td><td>'+r.atm.toFixed(1)+'%</td><td>'+(r.skew>=0?'+':'')+r.skew.toFixed(1)+'</td><td>'+(r.pc==null?'—':r.pc.toFixed(2))+'</td></tr>').join('');
+  $('#puts').innerHTML=(m.topPuts&&m.topPuts.length?'看跌期权持仓最多：'+m.topPuts.map(x=>esc(x.e)+' '+fmt(x.k/1000)+'k（'+fmt(x.oi)+' BTC）').join('、'):'')+missing(m,['opts','futs','funding','dvol'],'Deribit');
+  drawChart();status();
+}
+
+function drawChart(){
+  const svg=$('#chart svg');const cs=state&&state.candles;if(!cs){svg.innerHTML='';return}
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const lo=Math.min(...cs.map(c=>c.l)),hi=Math.max(...cs.map(c=>c.h));
+  const lv=LEVELS.filter(([k])=>k>=lo*0.94&&k<=hi*1.04);
+  const ymin=Math.min(lo,...lv.map(l=>l[0]))*0.99,ymax=Math.max(hi,...lv.map(l=>l[0]))*1.01;
+  const L=4,R=W<400?46:56,T=8,B=20,step=(W-L-R)/cs.length;
+  const x=i=>L+(i+0.5)*step,y=v=>T+(ymax-v)/(ymax-ymin)*(H-T-B),bw=Math.max(2,step*0.62);
+  geo={L,step,n:cs.length};
+  let s='';const tags=[];
+  for(const [k] of lv){s+='<line class="lv" x1="'+L+'" x2="'+(W-R)+'" y1="'+y(k)+'" y2="'+y(k)+'"/>';tags.push({y:y(k),t:(k/1000).toFixed(k%1000?1:0)+'k'})}
+  cs.forEach((c,i)=>{const cl=c.c>=c.o?'cu':'cd';s+='<line class="'+cl+'" x1="'+x(i)+'" x2="'+x(i)+'" y1="'+y(c.h)+'" y2="'+y(c.l)+'"/><rect class="'+cl+'" x="'+(x(i)-bw/2)+'" y="'+y(Math.max(c.o,c.c))+'" width="'+bw+'" height="'+Math.max(1,Math.abs(y(c.o)-y(c.c)))+'"/>'});
+  [0,Math.floor(cs.length/2),cs.length-1].forEach(i=>{s+='<text class="dt" x="'+x(i)+'" y="'+(H-5)+'" text-anchor="middle">'+md(cs[i].t)+'</text>'});
+  if(state.price){const py=y(state.price);s+='<line class="sel" x1="'+L+'" x2="'+(W-R)+'" y1="'+py+'" y2="'+py+'"/>';tags.push({y:py,t:fmt(state.price),now:true})}
+  tags.sort((a,b)=>a.y-b.y);for(let i=1;i<tags.length;i++)if(tags[i].y-tags[i-1].y<14)tags[i].y=tags[i-1].y+14;
+  for(const g of tags){if(g.now)s+='<rect class="ptag" x="'+(W-R+2)+'" y="'+(g.y-8)+'" width="'+(R-2)+'" height="16" rx="3"/><text class="ptxt" x="'+(W-R+5)+'" y="'+(g.y+4)+'">'+g.t+'</text>';else s+='<text class="lt" x="'+(W-R+5)+'" y="'+(g.y+4)+'">'+g.t+'</text>'}
+  if(selIdx!=null&&cs[selIdx])s='<rect x="'+(x(selIdx)-step/2)+'" y="'+T+'" width="'+step+'" height="'+(H-T-B)+'" fill="currentColor" opacity=".07"/>'+s;
+  svg.innerHTML=s;
+}
+let selIdx=null;
+function pick(ev){
+  if(!geo||!state||!state.candles)return;const r=ev.currentTarget.getBoundingClientRect();
+  const i=Math.floor((ev.clientX-r.left-geo.L)/geo.step);if(i<0||i>=geo.n)return;
+  const c=state.candles[i];selIdx=i;
+  $('#cinfo').textContent=md(c.t)+'  开 '+fmt(c.o)+'  高 '+fmt(c.h)+'  低 '+fmt(c.l)+'  收 '+fmt(c.c)+'  '+sp(c.c/c.o-1);
+  drawChart();
+}
+
+function status(){
+  if(!state){$('#upd').textContent='尚未更新';$('#nxt').textContent='';return}
+  const nE=Object.keys(state.err||{}).length;
+  $('#upd').textContent=busy?'更新中…':'更新于 '+hm(state.at)+' · '+ago(state.at);
+  $('#nxt').textContent=(nE?nE+' 项数据缺失 · ':'')+'下次自动 '+hm(state.at+HOUR);
+  $('#clock').textContent=new Date().toLocaleDateString('zh-CN',{month:'numeric',day:'numeric',weekday:'short'});
+}
+
+async function refresh(){
+  if(busy)return;busy=true;const btn=$('#rf');btn.disabled=true;status();
+  try{
+    const raw=await fetchAll();
+    if(Object.keys(raw.err).length>=7)throw new Error(Object.values(raw.err)[0]);
+    const m=build(raw);state=m;
+    try{localStorage.setItem(KEY,JSON.stringify(m))}catch(_){}
+  }catch(e){
+    if(!state){$('#hl').textContent='网络请求失败';$('#hs').textContent=String(e.message||e)+'。请检查网络后点刷新。'}
+    else $('#nxt').textContent='刷新失败：'+(e.message||e);
+  }finally{busy=false;btn.disabled=false;render();if(!state)status()}
+}
+
+try{const c=JSON.parse(localStorage.getItem(KEY)||'null');if(c&&c.at){state=c;render()}}catch(_){}
+$('#rf').addEventListener('click',refresh);
+const sv=$('#chart svg');sv.addEventListener('pointerdown',pick);sv.addEventListener('pointermove',e=>{if(e.buttons)pick(e)});
+const chartObs=new ResizeObserver(()=>drawChart());chartObs.observe(sv);
+const stale=()=>!state||Date.now()-state.at>=HOUR;
+setInterval(()=>{if(!busy&&!document.hidden&&stale())refresh();else if(!busy)status()},30e3);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(stale())refresh();else status()}});
+window.addEventListener('pageshow',e=>{if(e.persisted&&stale())refresh()});
+refresh();
+try{const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');x.fillStyle='#101418';x.fillRect(0,0,180,180);x.fillStyle='#ffd84a';x.font='800 120px -apple-system,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('₿',90,98);const l=document.createElement('link');l.rel='apple-touch-icon';l.href=c.toDataURL('image/png');document.head.appendChild(l)}catch(_){}
+}
+</script>
+</body>
+</html>
