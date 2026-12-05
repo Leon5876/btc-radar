@@ -160,8 +160,13 @@ const DER='https://www.deribit.com/api/v2/public/';
 const GAMMA='https://gamma-api.polymarket.com/events?closed=false&limit=100&tag_slug=bitcoin&order=volume24hr&ascending=false';
 const HOUR=3600e3, KEY='btc-radar-v1';
 // 关键价位与见底信号阈值（2026-12-03 设定，可改）
-const LEVELS=[[64500,'11/23 反弹高点'],[62000,'下跌结构确认线'],[55000,'11 月低点'],[50000,'整数关口 · 期权持仓'],[48000,'长期看跌期权集中'],[45000,'偏悲观情景'],[40000,'尾部'],[35000,'尾部 · 2x 多仓危险区']];
-const TH={dvol:65,drop:-0.08,funding:-0.10,skew:5,pm45:0.10,reclaim:62000};
+// 关键价位与见底信号阈值（2026-12-05 按 44k 附近的行情更新）
+const ATH=126296; // 2025-10-06 周期顶部（Coinbase）
+const LEVELS=[[55000,'11 月低点 · 上方阻力'],[50000,'12/4 跌破位'],[40000,'整数关口'],[Math.round(ATH*0.30/100)*100,'距顶 −70%'],[35000,'偏悲观情景'],[Math.round(ATH*0.24/100)*100,'距顶 −76% · 同 2022 跌幅'],[25000,'尾部']];
+// tail：盯住的尾部价位；若年内已触及，自动改看下一档未触及的价位
+const TH={dvol:65,drop:-0.08,funding:-0.10,skew:10,tail:30000,tailP:0.10,reclaim:50000};
+// 固定价位 + 自动更新的"近 45 日最低"
+const levels=m=>{const L=LEVELS.map(([k,t])=>({k,t}));if(m&&m.low45)L.push({k:m.low45,t:'近 45 日最低（Coinbase）'});return L};
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MON={JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11};
 const $=s=>document.querySelector(s);
@@ -285,13 +290,14 @@ function build(raw){
 }
 
 function signals(m){
-  const y45=m.pm&&m.pm.year&&m.pm.year.rows.find(r=>r.dir==='down'&&r.k===45000);
+  const yr=m.pm&&m.pm.year;
+  const tail=yr&&yr.rows.filter(r=>r.dir==='down'&&r.k<=TH.tail&&!r.hit).sort((a,b)=>b.k-a.k)[0];
   return [
     {t:'恐慌放量',d:'DVOL ≥ '+TH.dvol+'，或单日收盘跌 ≥ 8%',v:'DVOL '+fmt(m.dvol,1)+' · 7 日最大跌 '+sp(m.maxDrop),ok:m.dvol==null?null:(m.dvol>=TH.dvol||m.maxDrop<=TH.drop)},
     {t:'资金费深度为负',d:'永续 3 日年化 ≤ −10%',v:sp(m.f3,2),ok:m.f3==null?null:m.f3<=TH.funding},
     {t:'短期偏斜回落',d:'约 3 周到期偏斜 ≤ +'+TH.skew,v:m.skew21?(m.skew21.skew>=0?'+':'')+m.skew21.skew.toFixed(1):'—',ok:m.skew21?m.skew21.skew<=TH.skew:null},
-    {t:'跌破 45k 概率回落',d:'Polymarket 年内概率 < 10%',v:y45?(y45.hit?'已触及':pct(y45.p)):'—',ok:y45?(!y45.hit&&y45.p<TH.pm45):null},
-    {t:'站回结构线',d:'日线收盘 > '+fmt(TH.reclaim),v:'昨收 '+fmt(m.prevClose),ok:m.prevClose==null?null:m.prevClose>TH.reclaim}
+    {t:'跌破 '+fmt((tail?tail.k:TH.tail)/1000)+'k 概率回落',d:'Polymarket '+(yr?yr.lab:'年内')+'概率 < '+Math.round(TH.tailP*100)+'%',v:tail?pct(tail.p):'—',ok:tail?tail.p<TH.tailP:null},
+    {t:'站回结构线',d:'日线收盘 > '+fmt(TH.reclaim)+'（12/4 跌破位）',v:'昨收 '+fmt(m.prevClose),ok:m.prevClose==null?null:m.prevClose>TH.reclaim}
   ];
 }
 
@@ -321,7 +327,7 @@ function render(){
   $('#sigL').innerHTML=sg.map(s=>'<li class="'+(s.ok?'ok':'')+'"><span class="ic">'+(s.ok?'✓':s.ok===false?'':'?')+'</span><b>'+esc(s.t)+'</b><span class="v">'+esc(s.v)+'</span><span class="d">'+esc(s.d)+'</span></li>').join('')+missing(m,['dvol','funding','opts','candles'],'信号');
   // 关键价位
   if(p){
-    const L=LEVELS.map(([k,t])=>({k,t})).concat([{k:p,t:'现价',now:true}]).sort((a,b)=>b.k-a.k);
+    const L=levels(m).concat([{k:p,t:'现价',now:true}]).sort((a,b)=>b.k-a.k);
     $('#lvls').innerHTML=L.map(l=>'<li class="'+(l.now?'now':'')+'"><b>'+fmt(l.k)+'</b><span>'+esc(l.t)+'</span><span class="'+(l.k<p?'dn':'upc')+'">'+(l.now?'':sp(l.k/p-1))+'</span></li>').join('');
   }
   // Polymarket
@@ -354,13 +360,13 @@ function drawChart(){
   const svg=$('#chart svg');const cs=state&&state.candles;if(!cs){svg.innerHTML='';return}
   const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
   const lo=Math.min(...cs.map(c=>c.l)),hi=Math.max(...cs.map(c=>c.h));
-  const lv=LEVELS.filter(([k])=>k>=lo*0.94&&k<=hi*1.04);
-  const ymin=Math.min(lo,...lv.map(l=>l[0]))*0.99,ymax=Math.max(hi,...lv.map(l=>l[0]))*1.01;
+  const lv=levels(state).map(l=>l.k).filter(k=>k>=lo*0.94&&k<=hi*1.04);
+  const ymin=Math.min(lo,...lv)*0.99,ymax=Math.max(hi,...lv)*1.01;
   const L=4,R=W<400?46:56,T=8,B=20,step=(W-L-R)/cs.length;
   const x=i=>L+(i+0.5)*step,y=v=>T+(ymax-v)/(ymax-ymin)*(H-T-B),bw=Math.max(2,step*0.62);
   geo={L,step,n:cs.length};
   let s='';const tags=[];
-  for(const [k] of lv){s+='<line class="lv" x1="'+L+'" x2="'+(W-R)+'" y1="'+y(k)+'" y2="'+y(k)+'"/>';tags.push({y:y(k),t:(k/1000).toFixed(k%1000?1:0)+'k'})}
+  for(const k of lv){s+='<line class="lv" x1="'+L+'" x2="'+(W-R)+'" y1="'+y(k)+'" y2="'+y(k)+'"/>';tags.push({y:y(k),t:(k/1000).toFixed(k%1000?1:0)+'k'})}
   cs.forEach((c,i)=>{const cl=c.c>=c.o?'cu':'cd';s+='<line class="'+cl+'" x1="'+x(i)+'" x2="'+x(i)+'" y1="'+y(c.h)+'" y2="'+y(c.l)+'"/><rect class="'+cl+'" x="'+(x(i)-bw/2)+'" y="'+y(Math.max(c.o,c.c))+'" width="'+bw+'" height="'+Math.max(1,Math.abs(y(c.o)-y(c.c)))+'"/>'});
   [0,Math.floor(cs.length/2),cs.length-1].forEach(i=>{s+='<text class="dt" x="'+x(i)+'" y="'+(H-5)+'" text-anchor="middle">'+md(cs[i].t)+'</text>'});
   if(state.price){const py=y(state.price);s+='<line class="sel" x1="'+L+'" x2="'+(W-R)+'" y1="'+py+'" y2="'+py+'"/>';tags.push({y:py,t:fmt(state.price),now:true})}
