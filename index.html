@@ -79,6 +79,7 @@ p{margin:0}
 .kpi span{display:block;font-size:12px;color:var(--mute)}
 .kpi b{display:block;font-size:22px;font-weight:800;line-height:1.25;white-space:nowrap}
 .kpi i{display:block;font-style:normal;font-size:12px;color:var(--mute)}
+.kpi i.pv{margin-top:5px;padding-top:5px;border-top:1px solid var(--line)}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th{font-size:12px;font-weight:500;color:var(--mute);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
@@ -115,6 +116,12 @@ th:first-child,td:first-child{text-align:left}
   <section class="sec" id="signals">
     <h2>见底信号 <small id="sigN"></small></h2>
     <ul class="sigl" id="sigL"></ul>
+  </section>
+
+  <section class="sec" id="cycle">
+    <h2>周期位置 <small>对照前三轮熊底</small></h2>
+    <div class="kpis" id="cyc"></div>
+    <p class="tip" id="cycTip"></p>
   </section>
 
   <section class="sec" id="trend">
@@ -162,6 +169,12 @@ const HOUR=3600e3, KEY='btc-radar-v1';
 // 关键价位与见底信号阈值（2026-12-03 设定，可改）
 // 关键价位与见底信号阈值（2026-12-05 按 44k 附近的行情更新）
 const ATH=126296; // 2025-10-06 周期顶部（Coinbase）
+// 周期位置：顶部与第四次减半日期（UTC）
+const TOP_T=Date.UTC(2025,9,6),HALV_T=Date.UTC(2024,3,20);
+// 底部区回测：日线低点进入本轮最低上方 band 以内算触及；与上一次触及之间要先反弹 bounce 以上才算新的一次
+const RT={band:0.04,bounce:0.08};
+// 前三轮熊底（2015 用 Bitstamp，2018、2022 用 Coinbase 日线，同一回测口径）
+const PAST={yrs:'2015、2018、2022',top:[410,363,376],halv:[777,889,924],dd:[-0.869,-0.843,-0.776],tests:[1,2,4]};
 const LEVELS=[[55000,'11 月低点 · 上方阻力'],[50000,'12/4 跌破位'],[40000,'整数关口'],[Math.round(ATH*0.30/100)*100,'距顶 −70%'],[35000,'偏悲观情景'],[Math.round(ATH*0.24/100)*100,'距顶 −76% · 同 2022 跌幅'],[25000,'尾部']];
 // tail：盯住的尾部价位；若年内已触及，自动改看下一档未触及的价位
 const TH={dvol:65,drop:-0.08,funding:-0.10,skew:10,tail:30000,tailP:0.10,reclaim:50000};
@@ -226,12 +239,29 @@ function ladder(e,plain){
 // pts 按"概率从高到低"的方向排序，返回概率 = 50% 的价位
 function cross(pts){for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(a.p>=0.5&&b.p<0.5)return a.k+(b.k-a.k)*(a.p-0.5)/(a.p-b.p)}return null}
 
+// 本轮最低点和底部区回测次数（Coinbase 日线，最近 300 根）
+function cycle(cs){
+  if(!cs.length)return null;
+  let L=Infinity,Lt=null;for(const k of cs)if(k.l<L){L=k.l;Lt=k.t}
+  const thr=L*(1+RT.band),tests=[];let mx=0;
+  for(const k of cs){
+    if(k.l<=thr){
+      const last=tests[tests.length-1];
+      if(!last||mx>=last.low*(1+RT.bounce))tests.push({a:k.t,b:k.t,low:k.l});
+      else{last.b=k.t;last.low=Math.min(last.low,k.l)}
+      mx=0;
+    }else mx=Math.max(mx,k.h);
+  }
+  return{low:L,lowT:Lt,thr,tests};
+}
+
 function build(raw){
   const m={at:raw.at,err:raw.err};
   if(raw.index)m.price=raw.index.index_price;
   const c=raw.candles;
   if(Array.isArray(c)&&c.length>3){
-    const cs=c.map(r=>({t:r[0]*1000,l:r[1],h:r[2],o:r[3],c:r[4]})).sort((a,b)=>a.t-b.t).slice(-46);
+    const all=c.map(r=>({t:r[0]*1000,l:r[1],h:r[2],o:r[3],c:r[4]})).sort((a,b)=>a.t-b.t),cs=all.slice(-46);
+    m.cyc=cycle(all.filter(k=>k.t>=TOP_T));
     m.candles=cs.slice(-30);
     const done=cs.slice(0,-1);
     if(m.price==null)m.price=cs[cs.length-1].c;
@@ -330,6 +360,17 @@ function render(){
     const L=levels(m).concat([{k:p,t:'现价',now:true}]).sort((a,b)=>b.k-a.k);
     $('#lvls').innerHTML=L.map(l=>'<li class="'+(l.now?'now':'')+'"><b>'+fmt(l.k)+'</b><span>'+esc(l.t)+'</span><span class="'+(l.k<p?'dn':'upc')+'">'+(l.now?'':sp(l.k/p-1))+'</span></li>').join('');
   }
+  // 周期位置
+  const cy=m.cyc,today=new Date(),dayN=t=>Math.floor((Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())-t)/864e5);
+  const span=t=>t.a===t.b?md(t.a):md(t.a)+'–'+md(t.b);
+  const ck=[
+    ['牛顶后',dayN(TOP_T)+' 天','2025-10-06 · 顶 '+fmt(ATH),'前三轮 '+PAST.top.join(' · ')+' 天见底'],
+    ['减半后',dayN(HALV_T)+' 天','2024-04-20 第四次减半','前三轮 '+PAST.halv.join(' · ')+' 天见底'],
+    ['现价距牛顶',p?sp(p/ATH-1):'—',cy?'本轮最低 '+fmt(cy.low)+' · '+sp(cy.low/ATH-1):'—','前三轮见底 '+PAST.dd.map(x=>Math.round(x*100)+'%').join(' · ')],
+    ['底部区回测',cy?cy.tests.length+' 次':'—',cy?cy.tests.map(span).join(' · '):'—','前三轮 '+PAST.tests.join(' · ')+' 次']
+  ];
+  $('#cyc').innerHTML=ck.map(x=>'<div class="kpi"><span>'+esc(x[0])+'</span><b>'+esc(x[1])+'</b><i>'+esc(x[2])+'</i><i class="pv">'+esc(x[3])+'</i></div>').join('');
+  $('#cycTip').innerHTML=esc('前三轮依次为 '+PAST.yrs+' 年熊底。回测：日线低点进入本轮最低上方 '+Math.round(RT.band*100)+'% 以内'+(cy?'（现在是 '+fmt(cy.thr)+' 以下，最低在 '+md(cy.lowT)+'）':'')+'，两次之间要先反弹 '+Math.round(RT.bounce*100)+'% 以上才算新的一次。')+missing(m,['candles'],'周期');
   // Polymarket
   const pm=m.pm;let h='';
   if(pm){
@@ -371,6 +412,8 @@ function drawChart(){
   [0,Math.floor(cs.length/2),cs.length-1].forEach(i=>{s+='<text class="dt" x="'+x(i)+'" y="'+(H-5)+'" text-anchor="middle">'+md(cs[i].t)+'</text>'});
   if(state.price){const py=y(state.price);s+='<line class="sel" x1="'+L+'" x2="'+(W-R)+'" y1="'+py+'" y2="'+py+'"/>';tags.push({y:py,t:fmt(state.price),now:true})}
   tags.sort((a,b)=>a.y-b.y);for(let i=1;i<tags.length;i++)if(tags[i].y-tags[i-1].y<14)tags[i].y=tags[i-1].y+14;
+  // 标签被挤出底部时整体往上推，避免压到日期
+  for(let i=tags.length-1,mY=H-B-6;i>=0;i--){if(tags[i].y>mY)tags[i].y=mY;mY=tags[i].y-14}
   for(const g of tags){if(g.now)s+='<rect class="ptag" x="'+(W-R+2)+'" y="'+(g.y-8)+'" width="'+(R-2)+'" height="16" rx="3"/><text class="ptxt" x="'+(W-R+5)+'" y="'+(g.y+4)+'">'+g.t+'</text>';else s+='<text class="lt" x="'+(W-R+5)+'" y="'+(g.y+4)+'">'+g.t+'</text>'}
   if(selIdx!=null&&cs[selIdx])s='<rect x="'+(x(selIdx)-step/2)+'" y="'+T+'" width="'+step+'" height="'+(H-T-B)+'" fill="currentColor" opacity=".07"/>'+s;
   svg.innerHTML=s;
