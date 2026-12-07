@@ -169,12 +169,13 @@ const HOUR=3600e3, KEY='btc-radar-v1';
 // 关键价位与见底信号阈值（2026-12-03 设定，可改）
 // 关键价位与见底信号阈值（2026-12-05 按 44k 附近的行情更新）
 const ATH=126296; // 2025-10-06 周期顶部（Coinbase）
-// 周期位置：顶部与第四次减半日期（UTC）
-const TOP_T=Date.UTC(2025,9,6),HALV_T=Date.UTC(2024,3,20);
+// 周期位置：牛顶日期，以及首次腰斩日期（Coinbase 日线最低价第一次 ≤ 牛顶一半，2026-02-05 低点 62,182）
+const TOP_T=Date.UTC(2025,9,6),HALF_T=Date.UTC(2026,1,5);
 // 底部区回测：日线低点进入本轮最低上方 band 以内算触及；与上一次触及之间要先反弹 bounce 以上才算新的一次
 const RT={band:0.04,bounce:0.08};
-// 前三轮熊底（2015 用 Bitstamp，2018、2022 用 Coinbase 日线，同一回测口径）
-const PAST={yrs:'2015、2018、2022',top:[410,363,376],halv:[777,889,924],dd:[-0.869,-0.843,-0.776],tests:[1,2,4]};
+// 前三轮熊底（2015 用 Bitstamp，2018、2022 用 Coinbase 日线，同一口径）
+// half：首次腰斩到见底的天数；dd：见底时距牛顶；hd：见底时距腰斩线；tests：底部区回测次数
+const PAST={yrs:'2015、2018、2022',halfDates:'2013-12-07、2018-01-16、2022-01-22',half:[403,333,303],dd:[-0.869,-0.8427,-0.7759],hd:[-0.7379,-0.6854,-0.5519],tests:[1,2,4]};
 const LEVELS=[[55000,'11 月低点 · 上方阻力'],[50000,'12/4 跌破位'],[40000,'整数关口'],[Math.round(ATH*0.30/100)*100,'距顶 −70%'],[35000,'偏悲观情景'],[Math.round(ATH*0.24/100)*100,'距顶 −76% · 同 2022 跌幅'],[25000,'尾部']];
 // tail：盯住的尾部价位；若年内已触及，自动改看下一档未触及的价位
 const TH={dvol:65,drop:-0.08,funding:-0.10,skew:10,tail:30000,tailP:0.10,reclaim:50000};
@@ -363,14 +364,15 @@ function render(){
   // 周期位置
   const cy=m.cyc,today=new Date(),dayN=t=>Math.floor((Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())-t)/864e5);
   const span=t=>t.a===t.b?md(t.a):md(t.a)+'–'+md(t.b);
+  const HALF=ATH/2,pr=a=>a.map(x=>Math.round(x*100)+'%').join(' · ');
   const ck=[
-    ['牛顶后',dayN(TOP_T)+' 天','2025-10-06 · 顶 '+fmt(ATH),'前三轮 '+PAST.top.join(' · ')+' 天见底'],
-    ['减半后',dayN(HALV_T)+' 天','2024-04-20 第四次减半','前三轮 '+PAST.halv.join(' · ')+' 天见底'],
-    ['现价距牛顶',p?sp(p/ATH-1):'—',cy?'本轮最低 '+fmt(cy.low)+' · '+sp(cy.low/ATH-1):'—','前三轮见底 '+PAST.dd.map(x=>Math.round(x*100)+'%').join(' · ')],
+    ['首次腰斩后',dayN(HALF_T)+' 天','2026-02-05 跌破 '+fmt(HALF),'前三轮 '+PAST.half.join(' · ')+' 天见底'],
+    ['现价距牛顶',p?sp(p/ATH-1):'—',cy?'本轮最低 '+fmt(cy.low)+' · '+sp(cy.low/ATH-1):'—','前三轮见底 '+pr(PAST.dd)],
+    ['腰斩线下再跌',p?sp(p/HALF-1):'—',cy?'本轮最低 '+sp(cy.low/HALF-1):'—','前三轮见底 '+pr(PAST.hd)],
     ['底部区回测',cy?cy.tests.length+' 次':'—',cy?cy.tests.map(span).join(' · '):'—','前三轮 '+PAST.tests.join(' · ')+' 次']
   ];
   $('#cyc').innerHTML=ck.map(x=>'<div class="kpi"><span>'+esc(x[0])+'</span><b>'+esc(x[1])+'</b><i>'+esc(x[2])+'</i><i class="pv">'+esc(x[3])+'</i></div>').join('');
-  $('#cycTip').innerHTML=esc('前三轮依次为 '+PAST.yrs+' 年熊底。回测：日线低点进入本轮最低上方 '+Math.round(RT.band*100)+'% 以内'+(cy?'（现在是 '+fmt(cy.thr)+' 以下，最低在 '+md(cy.lowT)+'）':'')+'，两次之间要先反弹 '+Math.round(RT.bounce*100)+'% 以上才算新的一次。')+missing(m,['candles'],'周期');
+  $('#cycTip').innerHTML=esc('首次腰斩：日线最低价第一次跌到牛顶 '+fmt(ATH)+' 的一半。前三轮依次为 '+PAST.yrs+' 年熊底，首次腰斩分别在 '+PAST.halfDates+'。回测：日线低点进入本轮最低上方 '+Math.round(RT.band*100)+'% 以内'+(cy?'（现在是 '+fmt(cy.thr)+' 以下，最低在 '+md(cy.lowT)+'）':'')+'，两次之间要先反弹 '+Math.round(RT.bounce*100)+'% 以上才算新的一次。')+missing(m,['candles'],'周期');
   // Polymarket
   const pm=m.pm;let h='';
   if(pm){
